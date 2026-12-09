@@ -4,6 +4,8 @@ from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_core.output_parsers import StrOutputParser
 from langchain_core.chat_history import InMemoryChatMessageHistory
 from langchain_core.runnables.history import RunnableWithMessageHistory
+import warnings
+warnings.filterwarnings("ignore", category=DeprecationWarning)
 
 st.title("Chat with memory (Ollama)")
 
