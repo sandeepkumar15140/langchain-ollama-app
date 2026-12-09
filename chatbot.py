@@ -19,8 +19,8 @@ def get_secret(name: str, default=None):
 
 
 OLLAMA_API_KEY = get_secret("OLLAMA_API_KEY")
-CLOUD_MODEL = get_secret("OLLAMA_CLOUD_MODEL", "gemma4:31b")  # use a name from the cloud model list
-LOCAL_MODEL = "llama3.2:latest"
+CLOUD_MODEL = get_secret("OLLAMA_CLOUD_MODEL", "gemma4")  # use a name from the cloud model list
+#LOCAL_MODEL = "llama3.2:latest"
 
 
 @st.cache_resource
