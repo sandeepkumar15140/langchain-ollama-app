@@ -5,13 +5,43 @@ from langchain_core.output_parsers import StrOutputParser
 from langchain_core.chat_history import InMemoryChatMessageHistory
 from langchain_core.runnables.history import RunnableWithMessageHistory
 
-st.title("Chat with memory")
+st.title("Chat with memory (Ollama)")
 
-# --- Keep objects alive across Streamlit reruns ---
+
+def get_secret(name: str, default=None):
+    """Read a Streamlit secret without crashing if no secrets file exists (local runs)."""
+    try:
+        return st.secrets.get(name, default)
+    except Exception:
+        return default
+
+
+OLLAMA_API_KEY = get_secret("OLLAMA_API_KEY")
+CLOUD_MODEL = get_secret("OLLAMA_CLOUD_MODEL", "gemma4:31b")  # use a name from the cloud model list
+LOCAL_MODEL = "llama3.2:latest"
+
+
+@st.cache_resource
+def get_llm():
+    if OLLAMA_API_KEY:
+        # Deployed: call Ollama's cloud API directly (no local Ollama needed)
+        return ChatOllama(
+            model=CLOUD_MODEL,
+            base_url="https://ollama.com",
+            client_kwargs={"headers": {"Authorization": f"Bearer {OLLAMA_API_KEY}"}},
+            temperature=0.7,
+        )
+    # Local: talk to Ollama running on your own machine
+    return ChatOllama(model=LOCAL_MODEL, temperature=0.7)
+
+
+st.sidebar.caption("Mode: " + ("Ollama cloud" if OLLAMA_API_KEY else "Local Ollama"))
+
+# --- Keep state across Streamlit reruns ---
 if "store" not in st.session_state:
-    st.session_state.store = {}      # session_id -> chat history
+    st.session_state.store = {}
 if "messages" not in st.session_state:
-    st.session_state.messages = []   # only used to display the chat on screen
+    st.session_state.messages = []
 
 
 def get_history(session_id: str):
@@ -27,7 +57,7 @@ prompt_template = ChatPromptTemplate.from_messages([
     ("human", "{question}"),
 ])
 
-chain = prompt_template | ChatOllama(model="llama3.2:latest", temperature=0.7) | StrOutputParser()
+chain = prompt_template | get_llm() | StrOutputParser()
 
 chat = RunnableWithMessageHistory(
     chain,
@@ -38,12 +68,10 @@ chat = RunnableWithMessageHistory(
 
 cfg = {"configurable": {"session_id": "user1"}}
 
-# --- Show previous messages ---
 for m in st.session_state.messages:
     with st.chat_message(m["role"]):
         st.write(m["content"])
 
-# --- New message ---
 question = st.chat_input("Ask something...")
 if question:
     st.session_state.messages.append({"role": "user", "content": question})
@@ -51,10 +79,12 @@ if question:
         st.write(question)
 
     with st.chat_message("assistant"):
-        answer = st.write_stream(chat.stream({"question": question}, config=cfg))
-    st.session_state.messages.append({"role": "assistant", "content": answer})
+        try:
+            answer = st.write_stream(chat.stream({"question": question}, config=cfg))
+            st.session_state.messages.append({"role": "assistant", "content": answer})
+        except Exception as e:
+            st.error(f"Model error: {e}")
 
-# --- Optional: clear memory ---
 if st.sidebar.button("Clear chat"):
     st.session_state.store = {}
     st.session_state.messages = []
